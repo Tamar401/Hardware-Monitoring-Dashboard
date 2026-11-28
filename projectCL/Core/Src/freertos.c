@@ -52,6 +52,31 @@
 
 /* USER CODE END FunctionPrototypes */
 
+/* Hook prototypes */
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName);
+void vApplicationMallocFailedHook(void);
+
+/* USER CODE BEGIN 4 */
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
+{
+   /* Run time stack overflow checking is performed if
+   configCHECK_FOR_STACK_OVERFLOW is defined to 1 or 2. This hook function is
+   called if a stack overflow is detected. Inspect pcTaskName in the debugger. */
+   (void)xTask;
+   (void)pcTaskName;
+   Error_Handler();
+}
+/* USER CODE END 4 */
+
+/* USER CODE BEGIN 5 */
+void vApplicationMallocFailedHook(void)
+{
+   /* Called if a call to pvPortMalloc() fails because there is insufficient
+   free memory available in the FreeRTOS heap (configTOTAL_HEAP_SIZE). */
+   Error_Handler();
+}
+/* USER CODE END 5 */
+
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
 

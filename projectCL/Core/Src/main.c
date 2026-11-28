@@ -22,7 +22,13 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include <stdio.h>
+#include "sync_manager.h"
+#include "distance_sensor.h"
+#include "temp_sensor.h"
+#include "alarm.h"
+#include "telemetry.h"
+#include "task_manager.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -46,6 +52,8 @@ ADC_HandleTypeDef hadc;
 TIM_HandleTypeDef htim2;
 TIM_HandleTypeDef htim3;
 
+UART_HandleTypeDef huart2;
+
 /* Definitions for defaultTask */
 osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = {
@@ -63,6 +71,7 @@ static void MX_GPIO_Init(void);
 static void MX_ADC_Init(void);
 static void MX_TIM2_Init(void);
 static void MX_TIM3_Init(void);
+static void MX_USART2_UART_Init(void);
 void StartDefaultTask(void *argument);
 
 /* USER CODE BEGIN PFP */
@@ -106,6 +115,7 @@ int main(void)
   MX_ADC_Init();
   MX_TIM2_Init();
   MX_TIM3_Init();
+  MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
 
   /* USER CODE END 2 */
@@ -134,7 +144,17 @@ int main(void)
   defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
-  /* add threads, ... */
+  /* Modules (hardware handles are passed in - no module uses main.c globals) */
+  init_distance_sensor(&htim2);     /* HC-SR04: TIM2 @ 1 MHz, TRIG PA8, ECHO PA9 */
+  init_temperature_sensor(&hadc);   /* LM35 on ADC_IN0 (PA0)                     */
+  init_alarm(&htim3);               /* LED PWM on TIM3 CH1 (PA6)                 */
+  init_telemetry(&huart2);          /* USART2 -> PC                              */
+
+  /* Queues, mutexes, semaphore, then the tasks */
+  if (!init_sync_objects() || !create_tasks())
+  {
+    Error_Handler();   /* not enough FreeRTOS heap (configTOTAL_HEAP_SIZE) */
+  }
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
@@ -323,7 +343,7 @@ static void MX_TIM3_Init(void)
   htim3.Instance = TIM3;
   htim3.Init.Prescaler = 1;
   htim3.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim3.Init.Period = 65535;
+  htim3.Init.Period = 2000;
   htim3.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim3.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
   if (HAL_TIM_Base_Init(&htim3) != HAL_OK)
@@ -356,6 +376,39 @@ static void MX_TIM3_Init(void)
   /* USER CODE BEGIN TIM3_Init 2 */
 
   /* USER CODE END TIM3_Init 2 */
+
+}
+
+/**
+  * @brief USART2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_USART2_UART_Init(void)
+{
+
+  /* USER CODE BEGIN USART2_Init 0 */
+
+  /* USER CODE END USART2_Init 0 */
+
+  /* USER CODE BEGIN USART2_Init 1 */
+
+  /* USER CODE END USART2_Init 1 */
+  huart2.Instance = USART2;
+  huart2.Init.BaudRate = 115200;
+  huart2.Init.WordLength = UART_WORDLENGTH_8B;
+  huart2.Init.StopBits = UART_STOPBITS_1;
+  huart2.Init.Parity = UART_PARITY_NONE;
+  huart2.Init.Mode = UART_MODE_TX_RX;
+  huart2.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart2.Init.OverSampling = UART_OVERSAMPLING_16;
+  if (HAL_UART_Init(&huart2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN USART2_Init 2 */
+
+  /* USER CODE END USART2_Init 2 */
 
 }
 
@@ -397,7 +450,19 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
-
+/* printf -> SWV ITM console (course guide p.20). View it in STM32CubeIDE:
+   Debug configuration -> Debugger -> Serial Wire Viewer enabled (core clock 32 MHz),
+   then Window -> Show View -> SWV ITM Data Console, enable port 0 and press "Start trace".
+   If no debugger is attached, ITM_SendChar() returns immediately. */
+int _write(int file, char *ptr, int len)
+{
+  (void)file;
+  for (int i = 0; i < len; i++)
+  {
+    ITM_SendChar((uint32_t)*ptr++);
+  }
+  return len;
+}
 /* USER CODE END 4 */
 
 /* USER CODE BEGIN Header_StartDefaultTask */
@@ -410,11 +475,9 @@ static void MX_GPIO_Init(void)
 void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN 5 */
-  /* Infinite loop */
-  for(;;)
-  {
-    osDelay(1);
-  }
+  /* The application runs in the tasks created by create_tasks().
+     This CubeMX default task has nothing to do - delete it to free its stack. */
+  osThreadExit();
   /* USER CODE END 5 */
 }
 
@@ -447,7 +510,11 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
+  /* Report the fatal error on the SWV console (no printf/RTOS here - just raw ITM). */
+  for (const char *msg = "FATAL: Error_Handler - system halted\r\n"; *msg != '\0'; msg++)
+  {
+    ITM_SendChar((uint32_t)*msg);
+  }
   __disable_irq();
   while (1)
   {

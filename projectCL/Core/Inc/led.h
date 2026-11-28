@@ -3,14 +3,15 @@
 
 #include "main.h"
 
-typedef struct {
-    uint8_t state;        // 0=Off, 1=On, 2=Blink
-    uint32_t blink_delay; // זמן המתנה בהבהוב
-} LedCommand_t;
+/* Starts PWM on TIM3 CH1 with the LED off. */
+void init_led(TIM_HandleTypeDef *pwm_timer);
 
-void init_led(void);
-void led_on(void);
-void led_off(void);
-void turn_on_pwm(TIM_HandleTypeDef* pwmTimer, uint16_t pulseWidth);
+void led_on(void);                     /* 100% duty */
+void led_off(void);                    /* 0% duty   */
+void led_pwm(uint16_t pulseWidth);     /* 0..LED_PWM_FULL */
+
+/* Blinking (led_blink in the guide) is done by task_blink_led: it alternates
+ * led_on()/led_off() every LedCommand_t.blink_delay_ms while waiting on its queue,
+ * so a new command takes effect immediately instead of after a full blink. */
 
 #endif /* LED_H */

@@ -1,40 +1,36 @@
-using System;
-using System.IO.Ports;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
-using System.Threading.Tasks;
+using AdhServer;
 
-class Program
+// AdhServer: bridges the STM32's serial telemetry (USB virtual COM port) to TCP clients.
+//
+//   STM32 --UART/USB--> SerialLineReader --> TcpTelemetryServer --TCP--> Dashboard(s)
+//
+// Usage: AdhServer [--serial COM3] [--baud 115200] [--port 5000]
+
+ServerOptions options;
+try
 {
-    static async Task Main()
-    {
-        using SerialPort serialPort = new SerialPort("COM3", 115200);
-        serialPort.Open();
-
-        TcpListener listener = new TcpListener(IPAddress.Any, 5000);
-        listener.Start();
-        Console.WriteLine("AdhServer started. Waiting for Dashboard on port 5000...");
-
-        while (true) // לולאה חיצונית - מאפשרת חיבור מחדש של הדשבורד
-        {
-            using TcpClient client = await listener.AcceptTcpClientAsync();
-            Console.WriteLine("Dashboard connected! Streaming hardware data...");
-
-            try
-            {
-                using var networkStream = client.GetStream();
-                while (client.Connected)
-                {
-                    string data = serialPort.ReadLine() + "\n";
-                    byte[] bytes = Encoding.UTF8.GetBytes(data);
-                    await networkStream.WriteAsync(bytes, 0, bytes.Length);
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Dashboard disconnected: {ex.Message}. Waiting for reconnection...");
-            }
-        }
-    }
+    options = ServerOptions.Parse(args);
 }
+catch (ArgumentException ex)
+{
+    Console.Error.WriteLine(ex.Message);
+    Console.Error.WriteLine(ServerOptions.Usage);
+    return 1;
+}
+
+using var cts = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;      // let the app shut down gracefully
+    cts.Cancel();
+};
+
+var tcpServer = new TcpTelemetryServer(options.TcpPort);
+var serialReader = new SerialLineReader(options.SerialPort, options.BaudRate, tcpServer.Publish);
+
+Log.Info($"AdhServer starting (serial {options.SerialPort} @ {options.BaudRate}, TCP port {options.TcpPort}). Ctrl+C to stop.");
+
+await Task.WhenAll(serialReader.RunAsync(cts.Token), tcpServer.RunAsync(cts.Token));
+
+Log.Info("AdhServer stopped.");
+return 0;
