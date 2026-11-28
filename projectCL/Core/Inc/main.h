@@ -31,12 +31,7 @@ extern "C" {
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "sync_manager.h"
-#include "distance_sensor.h"
-#include "temp_sensor.h"
-#include "led.h"
-#include "alarm.h"
-#include "task_manager.h"
+
 /* USER CODE END Includes */
 
 /* Exported types ------------------------------------------------------------*/
